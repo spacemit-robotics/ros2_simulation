@@ -1,0 +1,23 @@
+humanoid_rl_mujoco_lidar_driver:
+  ros__parameters:
+    sensor_mode: "rgbd"
+    scene_xml: "scene_rgbd.xml"
+    robot_config_path: "spacemit_robot/application/native/humanoid_linglong/config/linglong_mujoco_rgbd.yaml"
+    odom_topic: "/odom"
+    odom_frame: "odom"
+    base_footprint_frame: "base_footprint"
+    base_frame: "base_link"
+    publish_clock: true
+    publish_rate_hz: 10.0
+
+    camera_name: "rgbd_camera"
+    camera_optical_frame: "camera_rgb_optical_frame"
+    rgb_topic: "/camera/image_raw"
+    depth_topic: "/camera/depth/image_raw"
+    camera_info_topic: "/camera/camera_info"
+    camera_width: 320
+    camera_height: 240
+    camera_fov_deg: 60.0
+    camera_min_range: 0.1
+    camera_max_range: 8.0
+    camera_rate_hz: 10.0

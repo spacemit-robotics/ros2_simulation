@@ -1,0 +1,18 @@
+humanoid_rl_mujoco_lidar_driver:
+  ros__parameters:
+    robot_config_path: "spacemit_robot/application/native/humanoid_linglong/config/linglong_mujoco_lidar.yaml"
+    points_topic: "/points"
+    odom_topic: "/odom"
+    odom_frame: "odom"
+    base_footprint_frame: "base_footprint"
+    base_frame: "base_link"
+    lidar_frame: "lidar3d_link"
+    lidar_site_name: "lidar3d_site"
+    publish_clock: true
+    publish_rate_hz: 10.0
+    horizontal_samples: 720
+    vertical_samples: 16
+    horizontal_fov_deg: 360.0
+    vertical_fov_deg: 30.0
+    min_range: 0.12
+    max_range: 12.0

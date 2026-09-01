@@ -1,0 +1,109 @@
+cmake_minimum_required(VERSION 3.12)
+project(humanoid_mujoco)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+find_package(ament_cmake REQUIRED)
+find_package(builtin_interfaces REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rosgraph_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
+
+list(APPEND CMAKE_MODULE_PATH
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../../../components/simulation/mujoco/cmake
+)
+find_package(MuJoCo REQUIRED)
+
+find_path(HUMANOID_COMMON_INCLUDE_DIR
+  NAMES robot_base.h transport_executor.h
+  HINTS
+    "$ENV{SDK_ROOT}/output/staging"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../../output/staging"
+    "${CMAKE_INSTALL_PREFIX}"
+  PATH_SUFFIXES include
+)
+find_path(MUJOCO_SIM_INCLUDE_DIR
+  NAMES mujoco_sim.h
+  HINTS
+    "$ENV{SDK_ROOT}/output/staging"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../../output/staging"
+    "${CMAKE_INSTALL_PREFIX}"
+  PATH_SUFFIXES include
+)
+find_library(ROBOT_BASE_LIB robot_base
+  HINTS "$ENV{SDK_ROOT}/output/staging" "${CMAKE_CURRENT_SOURCE_DIR}/../../../../output/staging" "${CMAKE_INSTALL_PREFIX}"
+  PATH_SUFFIXES lib
+)
+find_library(TRANSPORT_EXECUTOR_LIB transport_executor
+  HINTS "$ENV{SDK_ROOT}/output/staging" "${CMAKE_CURRENT_SOURCE_DIR}/../../../../output/staging" "${CMAKE_INSTALL_PREFIX}"
+  PATH_SUFFIXES lib
+)
+find_library(MUJOCO_SIM_LIB mujoco_sim
+  HINTS "$ENV{SDK_ROOT}/output/staging" "${CMAKE_CURRENT_SOURCE_DIR}/../../../../output/staging" "${CMAKE_INSTALL_PREFIX}"
+  PATH_SUFFIXES lib
+)
+
+if(NOT HUMANOID_COMMON_INCLUDE_DIR OR NOT MUJOCO_SIM_INCLUDE_DIR OR NOT MUJOCO_INCLUDE_DIR
+   OR NOT ROBOT_BASE_LIB OR NOT TRANSPORT_EXECUTOR_LIB OR NOT MUJOCO_SIM_LIB OR NOT MUJOCO_LIB)
+  message(FATAL_ERROR
+    "humanoid_mujoco dependencies not found. Build components/simulation/mujoco "
+    "and application/native/humanoid_common first, or set SDK_ROOT/output/staging.")
+endif()
+
+get_filename_component(HUMANOID_COMMON_LIB_DIR "${TRANSPORT_EXECUTOR_LIB}" DIRECTORY)
+get_filename_component(MUJOCO_SIM_LIB_DIR "${MUJOCO_SIM_LIB}" DIRECTORY)
+
+add_executable(humanoid_rl_mujoco_lidar_driver_node
+  src/humanoid_rl_mujoco_lidar_driver_node.cpp
+)
+target_include_directories(humanoid_rl_mujoco_lidar_driver_node PRIVATE
+  ${HUMANOID_COMMON_INCLUDE_DIR}
+  ${MUJOCO_SIM_INCLUDE_DIR}
+  ${MUJOCO_INCLUDE_DIR}
+)
+ament_target_dependencies(humanoid_rl_mujoco_lidar_driver_node
+  builtin_interfaces
+  geometry_msgs
+  nav_msgs
+  rclcpp
+  rosgraph_msgs
+  sensor_msgs
+  tf2_ros
+)
+target_link_libraries(humanoid_rl_mujoco_lidar_driver_node
+  ${MUJOCO_SIM_LIB}
+  ${TRANSPORT_EXECUTOR_LIB}
+  ${ROBOT_BASE_LIB}
+  ${MUJOCO_LIB}
+  pthread
+)
+set_target_properties(humanoid_rl_mujoco_lidar_driver_node PROPERTIES
+  BUILD_RPATH "${HUMANOID_COMMON_LIB_DIR};${MUJOCO_SIM_LIB_DIR}"
+  INSTALL_RPATH "${HUMANOID_COMMON_LIB_DIR};${MUJOCO_SIM_LIB_DIR}"
+)
+
+install(TARGETS humanoid_rl_mujoco_lidar_driver_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+install(DIRECTORY config launch
+  DESTINATION share/${PROJECT_NAME}
+  PATTERN "__pycache__" EXCLUDE
+  PATTERN "*.pyc" EXCLUDE
+)
+install(FILES README.md
+  DESTINATION share/${PROJECT_NAME}
+)
+
+if(BUILD_TESTING)
+  find_package(ament_lint_auto REQUIRED)
+  set(ament_cmake_copyright_FOUND TRUE)
+  set(ament_cmake_cpplint_FOUND TRUE)
+  ament_lint_auto_find_test_dependencies()
+endif()
+
+ament_package()
