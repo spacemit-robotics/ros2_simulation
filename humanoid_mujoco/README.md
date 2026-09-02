@@ -45,6 +45,17 @@ LingLong 文件统一采用 `linglong_<sensor>_<role>`：
 | `bringup` | 完整仿真、SLAM、导航和运控 | - |
 | `driver` | - | MuJoCo ROS2 传感器参数 |
 
+## 安装依赖
+
+```bash
+sudo apt install ros-dev-tools ros-humble-ros-base \
+python3-numpy 'ros-humble-cartographer*' 'ros-humble-nav*' libpcap-dev libuvc-dev \
+ros-humble-filters ros-humble-turtlesim ros-humble-camera-info-manager  ros-humble-pcl-ros \
+ros-humble-image-common ros-humble-image-geometry ros-humble-robot-localization \
+ros-humble-joint-state-publisher liblgpio-dev libgpiod-dev 'ros-humble-rtabmap*' \
+ros-humble-tf-transformations ros-humble-aruco-markers-msgs
+```
+
 ## 编译
 
 ```bash
@@ -86,3 +97,83 @@ ros2 launch humanoid_mujoco linglong_rgbd_bringup.launch.py \
 ros2 launch humanoid_mujoco linglong_rgbd_sim.launch.py \
   sdk_root:=/path/to/spacemit_robot
 ```
+
+## 分步启动 RGBD 仿真、RL、SLAM 与 Nav2
+
+需要独立观察或调试各模块时，可将完整 RGBD bringup 拆分到四个终端中启动。
+每个终端先加载相同的 ROS2 和 SDK 环境：
+
+```bash
+source /opt/ros/humble/setup.bash
+source /path/to/spacemit_robot/output/staging/setup.bash
+export SDK_ROOT=/path/to/spacemit_robot
+```
+
+### 1. 启动 MuJoCo、control_runtime 和 RGBD
+
+```bash
+ros2 launch humanoid_mujoco linglong_rgbd_sim.launch.py \
+  sdk_root:=$SDK_ROOT \
+  robot_config_path:=$SDK_ROOT/application/native/humanoid_linglong/config/linglong_mujoco_rgbd.yaml \
+  start_control:=true
+```
+
+等待 MuJoCo 窗口和 `control_runtime` 正常启动后，再启动 RL 控制桥。
+
+### 2. 自动进入 RL 模式
+
+```bash
+ros2 launch humanoid linglong_nav_rl_bridge.launch.py \
+  robot_config_path:=$SDK_ROOT/application/native/humanoid_linglong/config/linglong_mujoco_rgbd.yaml \
+  auto_fsm:=true \
+  auto_policy:=walk_mjlab
+```
+
+该节点会自动请求执行
+`POWER_OFF -> DAMP -> HOME -> ZERO -> RL`。可在另一个终端检查控制状态：
+
+```bash
+ros2 topic echo /humanoid_nav_rl_bridge/status
+```
+
+正常进入 RL 后，状态中应显示 `control=online`、`mode=RL` 和
+`policy=walk_mjlab`。
+
+### 3. 启动 RTAB-Map RGBD SLAM
+
+```bash
+ros2 launch humanoid_mujoco linglong_rgbd_slam.launch.py \
+  use_sim_time:=true \
+  localization:=false \
+  start_viz:=true
+```
+
+`start_viz:=true` 会同时启动 `rtabmap_viz`。等待 RTAB-Map 正常接收 RGBD、
+里程计和 TF，并生成地图后，再启动 Nav2。
+
+### 4. 启动 Nav2
+
+```bash
+ros2 launch humanoid_mujoco linglong_rgbd_nav2.launch.py \
+  use_sim_time:=true \
+  params:=$SDK_ROOT/output/staging/share/humanoid_mujoco/config/linglong_rgbd_nav2.yaml
+```
+
+MuJoCo driver 发布的 RGBD、里程计和 TF 使用仿真时间，因此 RTAB-Map 和 Nav2
+必须统一设置 `use_sim_time:=true`。使用 `false` 会造成消息时间戳与 TF 时间基准
+不一致，可能出现 TF extrapolation、消息丢弃或地图不更新。
+
+如果只需要拆成三步，也可以先使用完整 bringup 启动仿真和 RL，但关闭 SLAM、
+Nav2 与可视化：
+
+```bash
+ros2 launch humanoid_mujoco linglong_rgbd_bringup.launch.py \
+  sdk_root:=$SDK_ROOT \
+  auto_fsm:=true \
+  auto_policy:=walk_mjlab \
+  start_slam:=false \
+  start_nav2:=false \
+  start_viz:=false
+```
+
+随后分别执行步骤 3 和步骤 4。
