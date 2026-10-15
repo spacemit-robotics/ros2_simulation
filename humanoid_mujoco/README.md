@@ -82,6 +82,10 @@ ros2 launch humanoid_mujoco linglong_lidar_bringup.launch.py \
 ## 启动同实例 MuJoCo、RL、RGBD、SLAM 与 Nav2
 
 ```bash
+hmi_runtime /path/to/spacemit_robot/application/native/humanoid_linglong/config/linglong_mujoco_rgbd.yaml --sim
+```
+
+```bash
 source /opt/ros/humble/setup.bash
 source output/staging/setup.bash
 
