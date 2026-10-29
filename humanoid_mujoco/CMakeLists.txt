@@ -58,6 +58,18 @@ endif()
 get_filename_component(HUMANOID_COMMON_LIB_DIR "${TRANSPORT_EXECUTOR_LIB}" DIRECTORY)
 get_filename_component(MUJOCO_SIM_LIB_DIR "${MUJOCO_SIM_LIB}" DIRECTORY)
 
+add_executable(g1_mujoco_rgbd_driver_node src/g1_mujoco_rgbd_driver_node.cpp)
+target_compile_features(g1_mujoco_rgbd_driver_node PRIVATE cxx_std_17)
+target_include_directories(g1_mujoco_rgbd_driver_node PRIVATE
+  ${HUMANOID_COMMON_INCLUDE_DIR} ${MUJOCO_SIM_INCLUDE_DIR} ${MUJOCO_INCLUDE_DIR})
+ament_target_dependencies(g1_mujoco_rgbd_driver_node
+  builtin_interfaces geometry_msgs nav_msgs rclcpp rosgraph_msgs sensor_msgs tf2_ros)
+target_link_libraries(g1_mujoco_rgbd_driver_node
+  ${MUJOCO_SIM_LIB} ${TRANSPORT_EXECUTOR_LIB} ${ROBOT_BASE_LIB} ${MUJOCO_LIB} pthread)
+set_target_properties(g1_mujoco_rgbd_driver_node PROPERTIES
+  BUILD_RPATH "${HUMANOID_COMMON_LIB_DIR};${MUJOCO_SIM_LIB_DIR}"
+  INSTALL_RPATH "${HUMANOID_COMMON_LIB_DIR};${MUJOCO_SIM_LIB_DIR}")
+
 add_executable(humanoid_rl_mujoco_lidar_driver_node
   src/humanoid_rl_mujoco_lidar_driver_node.cpp
 )
@@ -87,7 +99,7 @@ set_target_properties(humanoid_rl_mujoco_lidar_driver_node PROPERTIES
   INSTALL_RPATH "${HUMANOID_COMMON_LIB_DIR};${MUJOCO_SIM_LIB_DIR}"
 )
 
-install(TARGETS humanoid_rl_mujoco_lidar_driver_node
+install(TARGETS g1_mujoco_rgbd_driver_node humanoid_rl_mujoco_lidar_driver_node
   DESTINATION lib/${PROJECT_NAME}
 )
 install(DIRECTORY config launch
@@ -95,11 +107,19 @@ install(DIRECTORY config launch
   PATTERN "__pycache__" EXCLUDE
   PATTERN "*.pyc" EXCLUDE
 )
-install(FILES README.md
+install(FILES README_linglong.md README_g1.md
   DESTINATION share/${PROJECT_NAME}
 )
 
 if(BUILD_TESTING)
+  enable_testing()
+  add_executable(test_g1_rgbd_model test/test_g1_rgbd_model.cpp)
+  target_compile_features(test_g1_rgbd_model PRIVATE cxx_std_17)
+  target_include_directories(test_g1_rgbd_model PRIVATE ${MUJOCO_INCLUDE_DIR})
+  target_link_libraries(test_g1_rgbd_model ${MUJOCO_LIB})
+  set(G1_MODEL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../application/native/humanoid_unitree_g1/resources/xml")
+  add_test(NAME g1_rgbd_model COMMAND test_g1_rgbd_model
+    "${G1_MODEL_DIR}/scene.xml" "${G1_MODEL_DIR}/scene_rgbd.xml")
   find_package(ament_lint_auto REQUIRED)
   set(ament_cmake_copyright_FOUND TRUE)
   set(ament_cmake_cpplint_FOUND TRUE)
