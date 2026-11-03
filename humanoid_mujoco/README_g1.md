@@ -70,13 +70,14 @@ MuJoCo viewer 的 GLFW 上下文需要 X 显示，不是完全无图形依赖的
 
 ## 地图保存与定位
 
-数据库默认保存为 `~/.ros/g1_rgbd_map.db`，正常退出 RTAB-Map 后保留；不会自动删除。
+数据库默认保存为 `~/.ros/g1_rgbd_textured_map.db`，正常退出 RTAB-Map 后保留；不会自动删除。
+旧的 `g1_rgbd_map.db` 使用重复棋盘格图像，不能直接用于新场景的视觉重定位。
 需要新建地图时指定新的绝对路径，例如 `database_path:=/tmp/g1-new-map.db`。
 加载已有数据库进行定位：
 
 ```bash
 ros2 launch humanoid_mujoco g1_rgbd_bringup.launch.py \
-  sdk_root:=$PWD localization:=true database_path:=$HOME/.ros/g1_rgbd_map.db
+  sdk_root:=$PWD localization:=true database_path:=$HOME/.ros/g1_rgbd_textured_map.db
 ```
 
 也可调用 Nav2 map saver 导出当前 `/map` 为二维占据栅格：
@@ -101,8 +102,11 @@ TF（`+Z` 前向、`+Y` 向下）。相机固定在 torso，腰部运动时相�
 
 RGB 与深度采用理想对齐针孔模型；水平 FOV 69°、无畸变为仿真设定，不是实机标定。
 沿用 LingLong 的 CPU 射线方法：深度为 optical-Z 方向的米制距离，RGB 来自场景
-几何颜色与地面棋盘纹理；没有模拟真实曝光、深度噪声或遮挡伪影。
-环境参考 LingLong RGBD 场景，包含围墙、隔断、箱体、立柱，留出 G1 出发区域。
+几何颜色与不重复的地面纹理；没有模拟真实曝光、深度噪声或遮挡伪影。
+地面纹理由 `resources/xml/generate_rgbd_floor_texture.py` 生成，MuJoCo 窗口与 RGBD
+射线渲染共用 `g1_rgbd_floor_unique.png`。每块 0.5 m 地砖使用固定的颜色编码，
+避免规则棋盘格使不同位置的局部画面高度相似。环境包括围墙、箱体和立柱，
+留出 G1 出发区域。
 RGBD 相机位于新增的 `g1_29dof_rev_1_0_rgbd.xml` 中，`scene_rgbd.xml` 引用它；
 原始 `g1_29dof_rev_1_0.xml` 与普通 `scene.xml` 保持独立。
 环境几何使用 MuJoCo 默认窗口可见的 group 2，射线只检测此组以去除机器人头部

@@ -36,7 +36,7 @@ def generate_launch_description():
         DeclareLaunchArgument('localization', default_value='false'),
         DeclareLaunchArgument('start_viz', default_value='true'),
         DeclareLaunchArgument(
-            'database_path', default_value=os.path.expanduser('~/.ros/g1_rgbd_map.db')),
+            'database_path', default_value=os.path.expanduser('~/.ros/g1_rgbd_textured_map.db')),
         Node(
             condition=UnlessCondition(localization), package='rtabmap_slam', executable='rtabmap',
             name='rtabmap', output='screen',

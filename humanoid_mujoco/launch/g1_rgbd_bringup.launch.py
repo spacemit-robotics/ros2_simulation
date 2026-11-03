@@ -33,7 +33,7 @@ def generate_launch_description():
         DeclareLaunchArgument('localization', default_value='false'),
         DeclareLaunchArgument('start_viz', default_value='true'),
         DeclareLaunchArgument(
-            'database_path', default_value=os.path.expanduser('~/.ros/g1_rgbd_map.db')),
+            'database_path', default_value=os.path.expanduser('~/.ros/g1_rgbd_textured_map.db')),
         DeclareLaunchArgument(
             'params', default_value=os.path.join(package, 'config', 'g1_rgbd_nav2.yaml')),
         include('slam', ('use_sim_time', 'localization', 'start_viz', 'database_path')),

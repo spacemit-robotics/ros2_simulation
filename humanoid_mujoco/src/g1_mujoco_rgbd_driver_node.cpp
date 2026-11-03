@@ -155,6 +155,10 @@ private:
             model_ = static_cast<const mjModel*>(frame.model);
             camera_id_ = mj_name2id(model_, mjOBJ_CAMERA, camera_name_.c_str());
             if (camera_id_ < 0) throw std::runtime_error("scene does not contain camera: " + camera_name_);
+            floor_id_ = mj_name2id(model_, mjOBJ_GEOM, "floor");
+            floor_texture_id_ = mj_name2id(model_, mjOBJ_TEXTURE, "g1_rgbd_floor_unique");
+            if (floor_texture_id_ >= 0 && model_->tex_nchannel[floor_texture_id_] != 3)
+                throw std::runtime_error("RGB floor texture must have three channels");
             snapshot_ = mj_makeData(model_);
             if (!snapshot_) throw std::runtime_error("failed to allocate MuJoCo RGBD snapshot");
         }
@@ -290,14 +294,31 @@ private:
             const double z = distances[i] * inverse_norm[i];
             if (geoms[i] < 0 || z < minimum_ || z > maximum_) continue;
             depth[i] = static_cast<float>(z);
-            const float* rgba = model_->geom_rgba + 4 * geoms[i];
             double shade = std::max(0.35, 1 - distances[i] / (maximum_ * 1.4));
-            // A stable world checker on the ground supplies features to RGBD loop closure.
+            if (geoms[i] == floor_id_ && floor_texture_id_ >= 0) {
+                // Read the same nonrepeating floor image shown by the MuJoCo viewer.
+                const double x = origin[0] + distances[i] * directions[3 * i];
+                const double y = origin[1] + distances[i] * directions[3 * i + 1];
+                const double half_x = model_->geom_size[3 * floor_id_];
+                const double half_y = model_->geom_size[3 * floor_id_ + 1];
+                const int width = model_->tex_width[floor_texture_id_];
+                const int height = model_->tex_height[floor_texture_id_];
+                const int px = std::clamp(static_cast<int>(std::floor((x / (2 * half_x) + 0.5) * width)),
+                    0, width - 1);
+                const int py = std::clamp(static_cast<int>(std::floor((0.5 - y / (2 * half_y)) * height)),
+                    0, height - 1);
+                const size_t offset = model_->tex_adr[floor_texture_id_] + 3 * (py * width + px);
+                shade = std::max(0.55, shade);
+                for (int channel = 0; channel < 3; ++channel)
+                    rgb.data[3 * i + channel] = static_cast<uint8_t>(model_->tex_data[offset + channel] * shade);
+                continue;
+            }
             if (model_->geom_type[geoms[i]] == mjGEOM_PLANE) {
                 const auto x = static_cast<long>(std::floor((origin[0] + distances[i] * directions[3 * i]) * 4));
                 const auto y = static_cast<long>(std::floor((origin[1] + distances[i] * directions[3 * i + 1]) * 4));
                 if ((x + y) % 2) shade *= 0.45;
             }
+            const float* rgba = model_->geom_rgba + 4 * geoms[i];
             for (int channel = 0; channel < 3; ++channel)
                 rgb.data[3 * i + channel] = static_cast<uint8_t>(std::clamp(rgba[channel] * shade * 255, 0.0, 255.0));
         }
@@ -355,7 +376,7 @@ private:
     bool pending_ = false, stopping_ = false;
     const mjModel* model_ = nullptr;
     mjData* snapshot_ = nullptr;
-    int base_body_id_ = -1, camera_id_ = -1;
+    int base_body_id_ = -1, camera_id_ = -1, floor_id_ = -1, floor_texture_id_ = -1;
 };
 }  // namespace
 
