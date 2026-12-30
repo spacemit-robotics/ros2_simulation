@@ -49,7 +49,7 @@ find_library(MUJOCO_SIM_LIB mujoco_sim
 )
 
 if(NOT HUMANOID_COMMON_INCLUDE_DIR OR NOT MUJOCO_SIM_INCLUDE_DIR OR NOT MUJOCO_INCLUDE_DIR
-   OR NOT ROBOT_BASE_LIB OR NOT TRANSPORT_EXECUTOR_LIB OR NOT MUJOCO_SIM_LIB OR NOT MUJOCO_LIB)
+  OR NOT ROBOT_BASE_LIB OR NOT TRANSPORT_EXECUTOR_LIB OR NOT MUJOCO_SIM_LIB OR NOT MUJOCO_LIB)
   message(FATAL_ERROR
     "humanoid_mujoco dependencies not found. Build components/simulation/mujoco "
     "and application/native/humanoid_common first, or set SDK_ROOT/output/staging.")
@@ -115,7 +115,8 @@ if(BUILD_TESTING)
   enable_testing()
   add_executable(test_g1_rgbd_model test/test_g1_rgbd_model.cpp)
   target_compile_features(test_g1_rgbd_model PRIVATE cxx_std_17)
-  target_include_directories(test_g1_rgbd_model PRIVATE ${MUJOCO_INCLUDE_DIR})
+  target_include_directories(test_g1_rgbd_model PRIVATE
+    src ${HUMANOID_COMMON_INCLUDE_DIR} ${MUJOCO_SIM_INCLUDE_DIR} ${MUJOCO_INCLUDE_DIR})
   target_link_libraries(test_g1_rgbd_model ${MUJOCO_LIB})
   set(G1_MODEL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../application/native/humanoid_unitree_g1/resources/xml")
   add_test(NAME g1_rgbd_model COMMAND test_g1_rgbd_model

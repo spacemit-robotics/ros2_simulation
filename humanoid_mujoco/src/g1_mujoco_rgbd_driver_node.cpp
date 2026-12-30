@@ -19,6 +19,7 @@
 
 #include <mujoco/mujoco.h>
 
+#include "g1_rgbd_state.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "mujoco_sim.h"
 #include "nav_msgs/msg/odometry.hpp"
@@ -113,16 +114,7 @@ public:
     void Run() {
         auto last_mode = robot_base::ControlMode::POWER_OFF;
         simulator_->Run([&](const mujoco_sim::SimState& state) -> std::optional<mujoco_sim::SimControl> {
-            robot_base::RobotData output;
-            output.num_dof = state.num_dof;
-            output.joint_pos = state.joint_pos;
-            output.joint_vel = state.joint_vel;
-            output.base_pos = state.base_pos;
-            output.base_quat = state.base_quat;
-            output.base_vel = state.base_vel;
-            output.gyro = state.gyro;
-            output.rpy = state.rpy;
-            output.time = state.time;
+            const auto output = g1_rgbd::ToRobotData(state);
             if (!transport_->SendStateV2(output, {})) throw std::runtime_error("G1 v2 state publish failed");
             robot_base::ControlCmd command, received;
             bool have_command = false;
@@ -145,7 +137,8 @@ public:
                     command.mode == robot_base::ControlMode::DAMP) simulator_->SetAssistEnabled(true);
                 last_mode = command.mode;
             }
-            return mujoco_sim::SimControl{command.enable, command.target_pos, command.target_vel, command.kp, command.kd};
+            return mujoco_sim::SimControl{
+                command.enable, command.target_pos, command.target_vel, command.kp, command.kd, {}};
         }, []() { return rclcpp::ok(); });
     }
 

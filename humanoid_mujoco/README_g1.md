@@ -1,7 +1,7 @@
 # G1 RGBD MuJoCo 建图与导航仿真
 
 本方案把 G1 的物理仿真、RGBD、里程计和 ROS 时间连接到 RTAB-Map 与 Nav2。
-使用当前 G1 `g1.yaml`、v2 DRIVER transport、`control_runtime`、`hmi_runtime`
+使用 G1 `g1_rgbd.yaml`、v2 DRIVER transport、`control_runtime`、`hmi_runtime`
 及 `humanoid/g1_cmd_vel_bridge_node`，不复用 LingLong 的自动 FSM 客户端。
 
 ## 编译
@@ -34,13 +34,21 @@ ros2 launch humanoid_mujoco g1_rgbd_bringup.launch.py sdk_root:=$PWD
 在另一个终端加载同样环境后：
 
 ```bash
-run_hmi_tui_g1.sh
+./output/staging/bin/run_hmi_tui_g1.sh
 ```
 
-在 TUI 按 `L` 申请控制权，选择 `walk_mnn`，按现有流程进入
-`DAMP → HOME → ZERO → RL`，然后按 `U` 释放控制权给 ROS。
-速度桥仅在健康 RL 状态下接收 `/cmd_vel`，不选择策略或切换状态。
-停发速度 0.2 秒后发送零速度并续租，5 秒后释放控制权。
+在 TUI 按 `L` 申请控制权，保留默认的常规运控（LocoMode，策略键 `stand`）。
+在状态页用右方向键逐步进入 `DAMP → HOME → ZERO → RL`，每次等过渡完成，
+在 `ZERO` 等到 `READY` 后再进入 `RL`。站稳后按 `U` 释放控制权，再发新目标。
+也可在[本机控制页](http://127.0.0.1:8766/)依次操作阻尼、复位、准备、策略控制并释放控制权。
+
+用 `ros2 topic echo /g1_cmd_vel_bridge/status --once` 检查速度桥。待命时应看到
+`state=RL online=true owner= blocked=false forwarding=false`。收到非零速度并取得控制权后，
+`forwarding` 变为 `true`。显式零速度会触发交权。若速度流中断且语音离线，速度桥默认在
+0.2 秒后发送零速度，5 秒后释放控制权。停车时短暂出现 `blocked=true` 属正常现象，
+HMI 需要收到有效的关节和 IMU 反馈，且速度持续归零至少 0.2 秒，才能完成交接。
+若使用了网页的“暂停导航速度并接管”，先取消旧目标并停止发布速度，再释放控制权、
+点击“允许导航”并发送新目标。
 
 可以用 ROS `/cmd_vel` 或 TUI 手动走动建图。若改用 TUI，先停止 ROS 速度发布并等待
 控制权释放，再按 `L`；不要同时启动之前的 LingLong 自动控制桥。
@@ -107,8 +115,8 @@ RGB 与深度采用理想对齐针孔模型；水平 FOV 69°、无畸变为仿�
 射线渲染共用 `g1_rgbd_floor_unique.png`。每块 0.5 m 地砖使用固定的颜色编码，
 避免规则棋盘格使不同位置的局部画面高度相似。环境包括围墙、箱体和立柱，
 留出 G1 出发区域。
-RGBD 相机位于新增的 `g1_29dof_rev_1_0_rgbd.xml` 中，`scene_rgbd.xml` 引用它；
-原始 `g1_29dof_rev_1_0.xml` 与普通 `scene.xml` 保持独立。
+`scene_rgbd.xml` 和普通 `scene.xml` 共用带 RGBD 相机的 `g1_29dof_rev_1_0.xml`。
+导航障碍物和专用地面纹理仅在 `scene_rgbd.xml` 中配置。
 环境几何使用 MuJoCo 默认窗口可见的 group 2，射线只检测此组以去除机器人头部
 与四肢的自返回。group 4 默认不可见，因此不用于这套场景。
 
@@ -134,16 +142,20 @@ ros2 launch humanoid_mujoco g1_rgbd_bringup.launch.py \
 ```
 
 Nav2 的多节点／costmap 参数集中在 `config/g1_rgbd_nav2.yaml`。
-该配置针对 `walk_mnn` 的站立阈值（纵向 0.2 m/s）设置巡航速度 0.4 m/s、
-最终接近速度下限 0.35 m/s；0.22 m/s 在本次仿真中位移不足，未能完成导航。
+巡航速度为 0.5 m/s，最终接近速度下限为 0.25 m/s。RPP 根据速度在 0.7～1.2 m 之间调整前瞻距离。
+速度平滑器的角速度死区为 0.05 rad/s。G1 RGBD 仿真使用 `min_angular_velocity:=0.0`，
+速度桥保留行进中的小幅纠偏。原地转向时（`linear.x` 和 `linear.y` 均为零），
+速度桥将非零角速度指令的幅值提高到至少 0.3 rad/s，方向不变，零指令仍停车。
+启动时可传入 `min_in_place_angular_velocity:=0.0` 关闭原地转向补偿做对照。
+Nav2 报告到达后，机器人仍可能收步前移。
 更换策略或场景后，应重新验证速度和目标容差；速度低于策略可行走范围时可能停滞。
 传感器、SLAM 和速度桥的参数在对应 launch 中，不需要单独的 driver YAML。
 
 ## 验证
 
 - 模型测试覆盖官方相机外参、optical 方向、中心深度射线、默认窗口的场景可见性、
-  原模型隔离和 29 维执行器布局。
+  场景隔离、29 维执行器布局和导航交接所需的关节及 IMU 反馈标记。
 - 使用虚拟 X server 启动完整 bringup，验证 RGB/深度、内参、TF、点云、地图和
   Nav2 lifecycle；320×240 深度图在测试姿态下全部像素有效。
-- 由独立测试客户端手动设置 `walk_mnn/RL` 并释放控制权，Nav2 成功规划路径，
-  `NavigateToPose` 完成前方 0.5 米目标。桥接节点没有参与状态切换。
+- 在默认 `stand` 策略下进入 `RL` 并释放控制权，连续发送两个前方 0.5 米的
+  `NavigateToPose` 目标。两次均返回成功，停车后速度桥均恢复到 `blocked=false`。

@@ -68,6 +68,12 @@ def generate_launch_description():
         DeclareLaunchArgument('start_control', default_value='true'),
         DeclareLaunchArgument('start_hmi', default_value='true'),
         DeclareLaunchArgument('start_bridge', default_value='true'),
+        DeclareLaunchArgument(
+            'min_angular_velocity', default_value='0.0',
+            description='Minimum turn rate in rad/s for all nonzero yaw commands.'),
+        DeclareLaunchArgument(
+            'min_in_place_angular_velocity', default_value='0.3',
+            description='Additional minimum turn rate in rad/s for pure rotation.'),
         *[DeclareLaunchArgument(name, default_value=default)
           for name, default, _ in camera_parameters],
         *[RegisterEventHandler(OnProcessExit(
@@ -78,6 +84,10 @@ def generate_launch_description():
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(bridge),
             condition=IfCondition(LaunchConfiguration('start_bridge')),
-            launch_arguments={'robot_config_path': config}.items(),
+            launch_arguments={
+                'robot_config_path': config,
+                'min_angular_velocity': LaunchConfiguration('min_angular_velocity'),
+                'min_in_place_angular_velocity': LaunchConfiguration('min_in_place_angular_velocity'),
+            }.items(),
         ),
     ])
