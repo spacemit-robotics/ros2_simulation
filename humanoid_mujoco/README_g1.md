@@ -56,6 +56,43 @@ HMI 需要收到有效的关节和 IMU 反馈，且速度持续归零至少 0.2 
 Nav2 costmap，并使用 `Nav2 Goal` 发送目标。地图来自 RGBD，`/odom` 为仿真真值，
 不是视觉里程计或实机定位算法。
 
+## 使用 G1 全向控制器
+
+默认启动仍使用 RPP。编译本包并加载环境后，在 `spacemit_robot` 根目录用以下命令
+启动全向控制器。两套配置每次只启动一套，进入 RL 和释放控制权的步骤相同。
+
+```bash
+ros2 launch humanoid_mujoco g1_rgbd_bringup.launch.py sdk_root:=$PWD \
+  params:="$PWD/middleware/ros2/simulation/humanoid_mujoco/config/g1_rgbd_nav2_omni.yaml"
+```
+
+用 `ros2 param get /controller_server FollowPath.plugin` 确认已加载
+`humanoid_mujoco::G1OmniController`。分步启动时把同一个 `params` 参数传给
+`g1_rgbd_nav2.launch.py`。修改源码目录的 YAML 后重启导航即可，修改 C++ 则需重新编译安装。
+
+在空旷且已建图的区域，保持目标箭头与当前朝向一致，先试前方 1.6 m，
+再试左侧和右侧各 0.7 m。用 `ros2 topic echo /cmd_vel` 观察 `linear.y` 和
+`angular.z`。左移时 `linear.y` 为正，右移时为负。最后试原地改变目标朝向。
+前向 RGBD 有侧方盲区，局部碰撞检查只能覆盖代价地图中已记录的障碍。
+
+在新 YAML 的 `controller_server.ros__parameters.FollowPath` 下调节以下参数。
+
+- 沿路径前瞻 `lookahead` 米，用横移修正偏差，用路径切线控制朝向。
+  步态摆动引起的微小偏差由 `filter_time`、`lateral_deadband` 和 `yaw_deadband`
+  抑制，初值分别为 0.16 s、0.035 m 和 0.10 rad。
+- 短距离、路径近似直达且目标朝向接近当前朝向时，在 `strafe_distance`
+  范围内优先保持目标朝向平移。默认范围为 1.5 m。前进上限 0.45 m/s，横移上限
+  0.22 m/s。更改上限时同步检查 `velocity_smoother` 的三轴限速和加减速。
+- 如果横移时脚步往前漂，控制器允许在侧移指令里加入最多 0.08 m/s 的负向
+  `linear.x` 补偿。设置 `strafe_drift_speed: 0.0` 可关闭补偿。若要限制包括
+  恢复行为在内的所有后退指令，同时将 `velocity_smoother.min_velocity` 的第一项改为 0.0。
+- 大角度转弯时，航向误差超过 `spin_enter`（0.85 rad）进入原地转向，
+  降至 `spin_exit`（0.32 rad）后恢复行走。原地起转下限 `min_spin_rate` 为
+  0.30 rad/s，与速度桥的原地补偿一致。终点位置和朝向容差由 `goal_checker`
+  设置，分别为 0.15 m 和 0.35 rad。到达后仍可能因收步产生位移。
+- 用 `collision_time`（默认 1 s）向前预测当前指令下的矩形足迹，包含横移和旋转。
+  若预测到碰撞、未知栅格或越出局部地图，控制器报告失败，由 Nav2 处理停车和恢复。
+
 ## 分步启动
 
 ```bash
@@ -141,7 +178,7 @@ ros2 launch humanoid_mujoco g1_rgbd_bringup.launch.py \
   sdk_root:=$PWD camera_width:=160 camera_height:=120 camera_rate_hz:=5.0 start_viz:=false
 ```
 
-Nav2 的多节点／costmap 参数集中在 `config/g1_rgbd_nav2.yaml`。
+默认 RPP 的 Nav2 多节点／costmap 参数集中在 `config/g1_rgbd_nav2.yaml`。
 巡航速度为 0.5 m/s，最终接近速度下限为 0.25 m/s。RPP 根据速度在 0.7～1.2 m 之间调整前瞻距离。
 速度平滑器的角速度死区为 0.05 rad/s。G1 RGBD 仿真使用 `min_angular_velocity:=0.0`，
 速度桥保留行进中的小幅纠偏。原地转向时（`linear.x` 和 `linear.y` 均为零），
@@ -159,3 +196,10 @@ Nav2 报告到达后，机器人仍可能收步前移。
   Nav2 lifecycle；320×240 深度图在测试姿态下全部像素有效。
 - 在默认 `stand` 策略下进入 `RL` 并释放控制权，连续发送两个前方 0.5 米的
   `NavigateToPose` 目标。两次均返回成功，停车后速度桥均恢复到 `blocked=false`。
+- `g1_omni_controller` 单元测试覆盖路径投影、步态摆动、横移补偿、转向切换、
+  平面限速和足迹碰撞检查。
+- 在 `scene_rgbd.xml`、`stand` 策略和全向配置下，从初始位置依次发送相对目标，
+  前进 1.6 m、左移和右移各 0.7 m、原地左转 90°、前进 2.5 m、左移和右移各
+  1.1 m，最后发往地图坐标 `(4.35 m, -0.25 m, -1.1 rad)` 绕过箱体。
+  本次仿真 8 个目标均在 Nav2 容差内返回成功。两段直行和四段横移期间，
+  `/cmd_vel` 的角速度采样均为零。实际机身仍有小幅偏航，结果仅供仿真对照。
